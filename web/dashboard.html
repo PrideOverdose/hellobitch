@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Мой Дашборд</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #111319; --panel: #1A1D25; --soft: #8892b0; --txt: #e6f1ff;
+            --hot: #ff69b4; --border-color: rgba(255, 255, 255, 0.1);
+        }
+        body { margin: 0; background: var(--bg-dark); color: var(--txt); font-family: 'Inter', sans-serif; }
+        * { box-sizing: border-box; }
+        .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+        h2, h3 { border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; }
+        .btn { background: var(--panel); border: 1px solid var(--border-color); color: var(--txt); border-radius: 8px; padding: 12px 18px; cursor: pointer; font-weight: 600; text-decoration: none; }
+        .btn-primary { background: linear-gradient(135deg, rgba(255,105,180,.2), rgba(255,105,180,.1)); border-color: rgba(255,105,180,.4); color: var(--hot); }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+        .form-group { margin-bottom: 1rem; }
+        .form-group.full-width { grid-column: 1 / -1; }
+        .form-group label { display: block; margin-bottom: 0.5rem; color: var(--soft); }
+        .form-group input, .form-group textarea, .form-group select { width: 100%; background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--txt); border-radius: 8px; padding: 12px; font-family: inherit; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div style="max-width: 800px; margin: 2rem auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; margin-bottom: 2rem;">
+            <h2>Личный кабинет</h2>
+            <div>
+                <a href="/" class="btn">Перейти в каталог</a>
+                <button class="btn" id="logoutBtn" style="margin-left: 1rem;">Выйти</button>
+            </div>
+        </div>
+        <form id="profileForm">
+            <p>Загрузка данных...</p>
+        </form>
+
+        <div style="margin-top: 2rem;">
+            <h3>Управление галереей</h3>
+            <form id="galleryUploadForm">
+                <div class="form-group">
+                    <label>Добавить новое фото в галерею</label>
+                    <input type="file" id="galleryPhoto" accept="image/*" required>
+                </div>
+                <button type="submit" class="btn">Загрузить</button>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+    const API_URL = '/api';
+    const token = localStorage.getItem('access_token');
+    const form = document.getElementById('profileForm');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    if (!token) {
+        window.location.href = '/join.html'; // Redirect to join page if not logged in
+    }
+
+    const loadProfileData = async () => {
+        try {
+            const response = await fetch(`${API_URL}/models/me`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (response.status === 401) { window.location.href = '/join.html'; return; }
+            if (!response.ok) { throw new Error('Не удалось загрузить профиль'); }
+            
+            const p = await response.json();
+            
+            form.innerHTML = `
+                <div class="form-grid">
+                    <div class="form-group"><label>Имя</label><input type="text" id="name" value="${p.name || ''}"></div>
+                    <div class="form-group"><label>Город</label><input type="text" id="city" value="${p.city || ''}"></div>
+                    <div class="form-group"><label>Телефон</label><input type="tel" id="phone" value="${p.phone || ''}"></div>
+                    <div class="form-group"><label>Telegram</label><input type="text" id="telegram" value="${p.telegram || ''}"></div>
+                    <div class="form-group"><label>Возраст</label><input type="number" id="age" value="${p.age || ''}"></div>
+                    <div class="form-group"><label>Цена/час</label><input type="number" id="price_per_hour" value="${p.price_per_hour || ''}"></div>
+                </div>
+                <div class="form-group full-width"><label>Описание</label><textarea id="description" rows="5">${p.description || ''}</textarea></div>
+                <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+            `;
+        } catch (error) {
+            form.innerHTML = `<p style="color: var(--hot);">${error.message}</p>`;
+        }
+    };
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+            name: document.getElementById('name').value,
+            city: document.getElementById('city').value,
+            phone: document.getElementById('phone').value,
+            telegram: document.getElementById('telegram').value,
+            age: parseInt(document.getElementById('age').value) || null,
+            price_per_hour: parseInt(document.getElementById('price_per_hour').value) || null,
+            description: document.getElementById('description').value,
+        };
+
+        try {
+            const response = await fetch(`${API_URL}/models/me`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error('Не удалось сохранить изменения');
+            alert('Профиль успешно обновлен!');
+        } catch (error) {
+            alert(error.message);
+        }
+    });
+    
+    document.getElementById('galleryUploadForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const photoFile = document.getElementById('galleryPhoto').files[0];
+        if (!photoFile) { alert('Выберите фото'); return; }
+
+        const formData = new FormData();
+        formData.append('file', photoFile);
+
+        try {
+            const response = await fetch(`${API_URL}/models/me/gallery-photo`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` },
+                body: formData
+            });
+            if (!response.ok) throw new Error('Не удалось загрузить фото');
+            alert('Фото добавлено в галерею!');
+            document.getElementById('galleryPhoto').value = '';
+        } catch (error) {
+            alert(error.message);
+        }
+    });
+
+    logoutBtn.addEventListener('click', () => {
+        localStorage.removeItem('access_token');
+        window.location.href = '/join.html';
+    });
+
+    loadProfileData();
+</script>
+</body>
+</html>

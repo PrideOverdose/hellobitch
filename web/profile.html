@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Профиль</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #111319; --panel: #1A1D25; --soft: #8892b0; --txt: #e6f1ff;
+            --hot: #ff69b4; --border-color: rgba(255, 255, 255, 0.1);
+        }
+        body { margin: 0; background: var(--bg-dark); color: var(--txt); font-family: 'Inter', sans-serif; }
+        .profile-container { 
+            max-width: 800px; 
+            margin: 2rem auto; 
+            padding: 1rem; 
+            background: var(--panel); 
+            border-radius: 12px;
+        }
+        @media (min-width: 600px) { .profile-container { padding: 2rem; } }
+        .profile-header { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; }
+        .profile-photo { width: 150px; height: 150px; border-radius: 50%; background-size: cover; background-position: center; border: 3px solid var(--hot); }
+        .profile-header h1 { font-size: 2rem; margin: 0; }
+        .profile-header p { margin: 0; font-size: 1.5rem; font-weight: bold; color: var(--hot); }
+        .profile-details { margin-top: 2rem; }
+        .profile-details h2 { border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; }
+        .profile-details ul { list-style: none; padding: 0; }
+        .profile-details li { background: var(--bg-dark); padding: 10px 15px; border-radius: 8px; margin-bottom: 8px; }
+        .profile-details .params { line-height: 1.6; }
+        .contact-buttons { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+        .btn { background: var(--panel); border: 1px solid var(--border-color); color: var(--txt); border-radius: 8px; padding: 12px 18px; cursor: pointer; font-weight: 600; text-decoration: none; transition: all .2s ease; }
+        .btn:hover { border-color: var(--hot); color: var(--hot); transform: translateY(-2px); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
+        .card .thumb { aspect-ratio: 4/3; background-color: #2a2f3d; background-size: cover; background-position: center; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div id="profile" class="profile-container"><h1>Загрузка...</h1></div>
+
+<script>
+    const API_URL = '/api';
+
+    const loadProfile = async () => {
+        const profileContainer = document.getElementById('profile');
+        const params = new URLSearchParams(window.location.search);
+        const profileId = params.get('id');
+
+        if (!profileId) {
+            profileContainer.innerHTML = '<h1>Анкета не найдена (ID не указан)</h1>';
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_URL}/profiles/${profileId}`);
+            if (!response.ok) throw new Error('Не удалось загрузить анкету');
+            const p = await response.json();
+
+            document.title = p.name;
+            
+            const contactButtons = `
+                <a href="tel:${p.phone}" class="btn">Позвонить</a>
+                <a href="https://wa.me/${p.phone.replace(/[^0-9]/g, '')}" target="_blank" class="btn">Написать в WhatsApp</a>
+                ${p.telegram ? `<a href="https://t.me/${p.telegram.replace('@', '')}" target="_blank" class="btn">Написать в Telegram</a>` : ''}
+            `;
+
+            let servicesHTML = 'Нет';
+            if (p.services_pricing && p.services_pricing.length > 0) {
+                servicesHTML = '<ul>' + p.services_pricing.map(s => `<li>${s.name} - ${s.price} KZT</li>`).join('') + '</ul>';
+            }
+            
+            let galleryHTML = '<h2>Галерея</h2><p>Нет фото.</p>';
+            if (p.gallery_images_paths && p.gallery_images_paths.length > 0) {
+                galleryHTML = '<h2>Галерея</h2><div class="grid">' + p.gallery_images_paths.map(path => 
+                    `<div class="card"><div class="thumb" style="background-image: url('/${path}')"></div></div>`
+                ).join('') + '</div>';
+            }
+
+            profileContainer.innerHTML = `
+                <div class="profile-header">
+                    <div class="profile-photo" style="background-image: url('/${p.cover_image_path || ''}')"></div>
+                    <div>
+                        <h1>${p.name}, ${p.age || '?'}</h1>
+                        <p>${p.price_per_hour ? p.price_per_hour + ' KZT/час' : 'Цена не указана'}</p>
+                    </div>
+                </div>
+                <div class="profile-details">
+                    <h2>Контакты</h2>
+                    <div class="contact-buttons">${contactButtons}</div>
+                    
+                    <h2>Параметры</h2>
+                    <p class="params">
+                        <strong>Город:</strong> ${p.city} | <strong>Рост:</strong> ${p.height_cm || '?'}см | <strong>Вес:</strong> ${p.weight_kg || '?'}кг <br>
+                        <strong>Грудь:</strong> ${p.bust_size || '?'} | <strong>Попа:</strong> ${p.hips_size || '?'} | <strong>Волосы:</strong> ${p.hair_color || '?'}
+                    </p>
+                    <h2>Описание</h2>
+                    <p>${p.description || 'Нет'}</p>
+                    <h2>Услуги</h2>
+                    <div>${servicesHTML}</div>
+                    ${galleryHTML}
+                </div>
+                <a href="/" style="color: var(--hot); margin-top: 2rem; display: inline-block;">&larr; Назад в каталог</a>
+            `;
+        } catch (error) {
+            profileContainer.innerHTML = `<h1>Ошибка: ${error.message}</h1>`;
+        }
+    };
+
+    loadProfile();
+</script>
+</body>
+</html>

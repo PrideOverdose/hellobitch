@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #111319; --panel: #1A1D25; --soft: #8892b0; --txt: #e6f1ff;
+            --hot: #ff69b4; --green: #33d3ab; --blue: #55aaff; --border-color: rgba(255, 255, 255, 0.1);
+        }
+        body { margin: 0; background: var(--bg-dark); color: var(--txt); font-family: 'Inter', sans-serif; }
+        .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+        h1, h2 { border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border-color); }
+        th { font-weight: 600; color: var(--soft); }
+        td { vertical-align: middle; }
+        .status { padding: 4px 8px; border-radius: 6px; font-weight: 600; font-size: 0.8rem; }
+        .status.active { background: rgba(51, 211, 171, 0.1); color: var(--green); }
+        .status.inactive { background: rgba(255, 105, 180, 0.1); color: var(--hot); }
+        .btn { background: var(--panel); border: 1px solid var(--border-color); color: var(--txt); border-radius: 6px; padding: 8px 12px; cursor: pointer; transition: all 0.2s ease; margin-right: 5px; font-family: inherit; font-size: 14px; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn:hover { border-color: var(--hot); }
+        .btn.approve { border-color: var(--green); color: var(--green); }
+        .btn.approve:hover { background: rgba(51, 211, 171, 0.1); }
+        .btn.edit { border-color: var(--blue); color: var(--blue); }
+        .btn.edit:hover { background: rgba(85, 170, 255, 0.1); }
+        .btn.delete { border-color: var(--hot); color: var(--hot); }
+        .btn.delete:hover { background: rgba(255, 105, 180, 0.1); }
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,.7); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 100; }
+        .modal.active { display: flex; }
+        .modal-content { background: var(--panel); border-radius: 12px; padding: 2rem; width: min(600px, 90vw); max-height: 90vh; overflow-y: auto; }
+        .modal-content h2 { margin-top: 0; }
+        .details-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem 2rem; }
+        .details-grid dt { color: var(--soft); font-weight: 600; }
+        .details-grid dd { margin: 0; }
+        .verification-photo { max-width: 100%; border-radius: 8px; margin-top: 1rem; }
+        .form-group { margin-bottom: 1rem; }
+        .form-group label { display: block; margin-bottom: 0.5rem; }
+        .form-group input, .form-group textarea { width: 100%; background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--txt); border-radius: 8px; padding: 12px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h1>Панель администратора</h1>
+            <button class="btn" id="refreshBtn">🔄 Обновить</button>
+        </div>
+        <table id="profilesTable">
+            <thead><tr><th>ID</th><th>Имя</th><th>Город</th><th>Статус</th><th>Действия</th></tr></thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <div class="modal" id="detailsModal">
+        <div class="modal-content">
+            <h2 id="modalTitle"></h2><div id="modalBody"></div>
+            <button class="btn" id="closeDetailsModal" style="margin-top: 1.5rem;">Закрыть</button>
+        </div>
+    </div>
+
+    <div class="modal" id="editModal">
+        <div class="modal-content">
+            <h2>Редактировать анкету</h2>
+            <form id="editForm"></form>
+        </div>
+    </div>
+
+<script>
+    const API_URL = '/api';
+    const tableBody = document.getElementById('tableBody');
+    const detailsModal = document.getElementById('detailsModal');
+    const editModal = document.getElementById('editModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    const closeDetailsModal = document.getElementById('closeDetailsModal');
+    let profilesCache = [];
+
+    const handleActionClick = (e) => {
+        const target = e.target.closest('button[data-action]');
+        if (!target) return;
+        
+        const action = target.dataset.action;
+        const id = target.dataset.id;
+
+        if (action === 'approve') { approveProfile(id, target); }
+        if (action === 'details') { showDetails(id); }
+        if (action === 'edit') { openEditModal(id); }
+        if (action === 'reject') { rejectProfile(id, target); }
+    };
+    
+    const approveProfile = async (profileId, buttonElement) => {
+        buttonElement.disabled = true;
+        buttonElement.textContent = 'Одобряем...';
+        try {
+            const response = await fetch(`${API_URL}/admin/profiles/${profileId}/approve`, { method: 'PATCH' });
+            if (!response.ok) throw new Error('Не удалось одобрить анкету');
+            
+            const row = buttonElement.closest('tr');
+            const statusCell = row.querySelector('.status-cell');
+            statusCell.innerHTML = `<span class="status active">Одобрено</span>`;
+            
+            // Заменяем кнопку "Одобрить" на "Редактировать"
+            const detailsButton = row.querySelector('button[data-action="details"]');
+            detailsButton.insertAdjacentHTML('afterend', ` <button class="btn edit" data-action="edit" data-id="${profileId}">Редакт.</button>`);
+            buttonElement.remove();
+            
+            const profileInCache = profilesCache.find(p => p.id == profileId);
+            if(profileInCache) profileInCache.is_active = true;
+
+        } catch (error) {
+            alert(error.message);
+            buttonElement.disabled = false;
+            buttonElement.textContent = 'Одобрить';
+        }
+    };
+    
+    const showDetails = (profileId) => {
+        const p = profilesCache.find(p => p.id == profileId);
+        if (!p) return;
+        modalTitle.textContent = `Подробности анкеты #${p.id} - ${p.name}`;
+        
+        let servicesHTML = 'Нет';
+        if (p.services_pricing && p.services_pricing.length > 0) {
+            servicesHTML = '<ul style="margin:0; padding-left: 20px;">' + p.services_pricing.map(s => `<li>${s.name} - ${s.price} KZT</li>`).join('') + '</ul>';
+        }
+
+        modalBody.innerHTML = `
+            <dl class="details-grid">
+                <dt>Имя</dt><dd>${p.name}</dd>
+                <dt>Город</dt><dd>${p.city}</dd>
+                <dt>Возраст</dt><dd>${p.age}</dd>
+                <dt>Цена/час</dt><dd>${p.price_per_hour || 'Не указана'}</dd>
+                <dt>Параметры</dt><dd>${p.height_cm || '?'}см / ${p.weight_kg || '?'}кг / Грудь ${p.bust_size || '?'} / Попа ${p.hips_size || '?'}</dd>
+                <dt>Цвет волос</dt><dd>${p.hair_color || '?'}</dd>
+                <dt>Услуги</dt><dd>${servicesHTML}</dd>
+                <dt>Описание</dt><dd>${p.description || 'Нет'}</dd>
+                <dt>Верификация</dt><dd>${p.verification_image_path ? `<a href="/${p.verification_image_path}" target="_blank">Смотреть фото</a>` : 'Нет фото'}</dd>
+                <dt>Обложка</dt><dd>${p.cover_image_path ? `<a href="/${p.cover_image_path}" target="_blank">Смотреть фото</a>` : 'Нет фото'}</dd>
+                <dt>Комментарий</dt><dd>${p.admin_comment || 'Нет'}</dd>
+            </dl>
+            ${p.verification_image_path ? `<h3>Верификация:</h3><img src="/${p.verification_image_path}" alt="Верификация" class="verification-photo">` : ''}
+        `;
+        detailsModal.classList.add('active');
+    };
+
+    const rejectProfile = async (profileId, buttonElement) => {
+        if (!confirm(`Вы уверены, что хотите ОТКЛОНИТЬ (удалить) анкету #${profileId}?`)) {
+            return;
+        }
+        try {
+            const response = await fetch(`${API_URL}/admin/profiles/${profileId}`, { method: 'DELETE' });
+            if (response.status !== 204) throw new Error('Не удалось отклонить/удалить анкету');
+            buttonElement.closest('tr').remove();
+        } catch (error) {
+            alert(error.message);
+        }
+    };
+
+    const openEditModal = (profileId) => {
+        const p = profilesCache.find(p => p.id == profileId);
+        if (!p) return;
+        const form = document.getElementById('editForm');
+        form.innerHTML = `
+            <input type="hidden" id="editProfileId" value="${p.id}">
+            <div class="form-group"><label>Имя</label><input type="text" id="edit_name" value="${p.name || ''}"></div>
+            <div class="form-group"><label>Город</label><input type="text" id="edit_city" value="${p.city || ''}"></div>
+            <div class="form-group"><label>Цена/час</label><input type="number" id="edit_price_per_hour" value="${p.price_per_hour || ''}"></div>
+            <div class="form-group"><label>Комментарий админа</label><textarea id="edit_admin_comment" rows="3">${p.admin_comment || ''}</textarea></div>
+            <button type="submit" class="btn btn-primary">Сохранить</button>
+            <button type="button" class="btn" onclick="editModal.classList.remove('active')">Отмена</button>
+        `;
+        editModal.classList.add('active');
+    };
+
+    const handleEditSubmit = async (e) => {
+        e.preventDefault();
+        const profileId = document.getElementById('editProfileId').value;
+        const payload = {
+            name: document.getElementById('edit_name').value,
+            city: document.getElementById('edit_city').value,
+            price_per_hour: parseInt(document.getElementById('edit_price_per_hour').value) || null,
+            admin_comment: document.getElementById('edit_admin_comment').value,
+        };
+        try {
+            const response = await fetch(`${API_URL}/admin/profiles/${profileId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error('Не удалось обновить анкету');
+            editModal.classList.remove('active');
+            loadProfiles();
+        } catch (error) { alert(error.message); }
+    };
+
+    const renderProfiles = (profiles) => {
+        tableBody.innerHTML = '';
+        if (profiles.length === 0) { tableBody.innerHTML = '<tr><td colspan="5" style="text-align: center;">Новых анкет нет.</td></tr>'; return; }
+        profiles.forEach(p => {
+            const row = document.createElement('tr');
+            const statusClass = p.is_active ? 'active' : 'inactive';
+            const statusText = p.is_active ? 'Одобрено' : 'На модерации';
+            
+            let actionButtons = `<button class="btn" data-action="details" data-id="${p.id}">Подробнее</button>`;
+            if (p.is_active) {
+                actionButtons += ` <button class="btn edit" data-action="edit" data-id="${p.id}">Редакт.</button>`;
+            } else {
+                actionButtons += ` <button class="btn approve" data-action="approve" data-id="${p.id}">Одобрить</button>`;
+            }
+            actionButtons += ` <button class="btn delete" data-action="reject" data-id="${p.id}">Отклонить</button>`;
+
+            row.innerHTML = `
+                <td>${p.id}</td><td>${p.name}</td><td>${p.city}</td>
+                <td class="status-cell"><span class="status ${statusClass}">${statusText}</span></td>
+                <td>${actionButtons}</td>
+            `;
+            tableBody.appendChild(row);
+        });
+    };
+    
+    const loadProfiles = async () => {
+        const refreshBtn = document.getElementById('refreshBtn');
+        refreshBtn.textContent = '🔄 Загрузка...';
+        refreshBtn.disabled = true;
+        try {
+            const response = await fetch(`${API_URL}/admin/profiles/`);
+            if (!response.ok) throw new Error('Не удалось загрузить анкеты');
+            profilesCache = await response.json();
+            renderProfiles(profilesCache);
+        } catch (error) {
+            tableBody.innerHTML = `<tr><td colspan="5">${error.message}</td></tr>`;
+        } finally {
+            refreshBtn.textContent = '🔄 Обновить';
+            refreshBtn.disabled = false;
+        }
+    };
+
+    tableBody.addEventListener('click', handleActionClick);
+    document.getElementById('editForm').addEventListener('submit', handleEditSubmit);
+    document.getElementById('refreshBtn').addEventListener('click', loadProfiles);
+    closeDetailsModal.addEventListener('click', () => detailsModal.classList.remove('active'));
+    detailsModal.addEventListener('click', (e) => { if (e.target === detailsModal) detailsModal.classList.remove('active'); });
+    editModal.addEventListener('click', (e) => { if (e.target === editModal) editModal.classList.remove('active'); });
+
+    loadProfiles();
+</script>
+</body>
+</html>

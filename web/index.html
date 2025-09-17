@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The A-List</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #111319; --panel: #1A1D25; --soft: #8892b0; --txt: #e6f1ff;
+            --hot: #ff69b4; --border-color: rgba(255, 255, 255, 0.1);
+        }
+        body { margin: 0; background: var(--bg-dark); color: var(--txt); font-family: 'Inter', sans-serif; }
+        * { box-sizing: border-box; }
+        .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+        .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding-bottom: 1rem; margin-bottom: 1rem; gap: 1rem; }
+        h1 { font-size: 1.5rem; margin: 0; }
+        .btn { background: var(--panel); border: 1px solid var(--border-color); color: var(--txt); border-radius: 8px; padding: 12px 18px; cursor: pointer; font-weight: 600; text-decoration: none; transition: all 0.2s ease; }
+        .btn:hover { border-color: var(--hot); color: var(--hot); }
+        .btn-primary { background: linear-gradient(135deg, rgba(255,105,180,.2), rgba(255,105,180,.1)); border-color: rgba(255,105,180,.4); color: var(--hot); }
+        .filters { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 2rem; }
+        .filters input, .filters select { background: var(--panel); border: 1px solid var(--border-color); color: var(--txt); border-radius: 8px; padding: 12px; font-family: inherit; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+        .card-link { text-decoration: none; color: inherit; display: block; }
+        .card { background: var(--panel); border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; transition: all 0.2s ease; }
+        .card:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(0,0,0,0.3); }
+        .card .thumb { aspect-ratio: 4/3; background-color: #2a2f3d; background-size: cover; background-position: center; }
+        .card .content { padding: 1rem; }
+        .card h3 { margin: 0 0 0.5rem; font-size: 1.2rem; }
+        .card p { margin: 0; color: var(--soft); line-height: 1.5; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header class="header">
+        <h1>The A-List</h1>
+        <div>
+            <a href="https://t.me/invytroom" target="_blank" class="btn">Наш канал</a>
+            <a href="https://t.me/CEOSSAER" target="_blank" class="btn">Поддержка</a>
+            <a href="/join.html" class="btn btn-primary">✨ Разместить анкету</a>
+        </div>
+    </header>
+    
+    <div class="filters">
+        <input type="text" id="filterCity" placeholder="Город...">
+        <select id="filterHairColor">
+            <option value="">Цвет волос</option><option value="Блондинка">Блондинка</option><option value="Брюнетка">Брюнетка</option>
+            <option value="Шатенка">Шатенка</option><option value="Рыжая">Рыжая</option><option value="Другой">Другой</option>
+        </select>
+        <input type="number" id="filterPriceMin" placeholder="Цена от...">
+        <input type="number" id="filterPriceMax" placeholder="Цена до...">
+        <button class="btn" id="applyFilters">Применить</button>
+    </div>
+
+    <main><div class="grid" id="profilesGrid"></div></main>
+</div>
+
+<script>
+    const API_URL = '/api';
+    const grid = document.getElementById('profilesGrid');
+    
+    const fetchProfiles = async () => {
+        grid.innerHTML = '<p>Загрузка...</p>';
+        const city = document.getElementById('filterCity').value;
+        const hairColor = document.getElementById('filterHairColor').value;
+        const priceMin = document.getElementById('filterPriceMin').value;
+        const priceMax = document.getElementById('filterPriceMax').value;
+        const params = new URLSearchParams();
+        if (city) params.set('city', city);
+        if (hairColor) params.set('hair_color', hairColor);
+        if (priceMin) params.set('price_min', priceMin);
+        if (priceMax) params.set('price_max', priceMax);
+
+        try {
+            const response = await fetch(`${API_URL}/profiles/?${params.toString()}`);
+            if (!response.ok) throw new Error('Ошибка сети');
+            const profiles = await response.json();
+            
+            grid.innerHTML = '';
+            if (profiles.length === 0) {
+                grid.innerHTML = '<p>Анкет по вашим фильтрам не найдено.</p>'; return;
+            }
+            profiles.forEach(p => {
+                const cardLink = document.createElement('a');
+                cardLink.className = 'card-link';
+                cardLink.href = `/profile.html?id=${p.id}`;
+                
+                const thumbStyle = p.cover_image_path ? `style="background-image: url('/${p.cover_image_path}')"` : '';
+                cardLink.innerHTML = `
+                    <div class="card">
+                        <div class="thumb" ${thumbStyle}></div>
+                        <div class="content">
+                            <h3>${p.name}, ${p.age || '?'} ${p.price_per_hour ? '· ' + p.price_per_hour + ' KZT/час' : ''}</h3>
+                            <p>${p.city} | ${p.hair_color || 'Цвет волос не указан'}</p>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(cardLink);
+            });
+        } catch (error) {
+            grid.innerHTML = `<p>${error.message}</p>`;
+        }
+    };
+    
+    document.getElementById('applyFilters').addEventListener('click', fetchProfiles);
+    fetchProfiles();
+</script>
+</body>
+</html>
